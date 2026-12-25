@@ -1,0 +1,92 @@
+{
+  "name": "My First n8n Workflow",
+  "nodes": [
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "4db9efe1-a848-4f45-93e4-2c8d7406b649",
+      "name": "When clicking ‘Execute workflow’"
+    },
+    {
+      "parameters": {
+        "jsCode": "return [\n  {\n    json: {\n      studentName: \"Mohamed\",\n      age: 20,\n      track: \"AI Agent\",\n      score: 85\n    }\n  }\n];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        0
+      ],
+      "id": "84c0c49c-e4d3-4c89-94af-ae77ba86e289",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "6603c276-d098-4b3e-9ee6-d1852c4b5937",
+              "name": "welcomemassege",
+              "value": "= {{ \"Welcome \" + $json.studentName }}",
+              "type": "string"
+            },
+            {
+              "id": "4adbb8d1-9e3f-4e6f-a351-fc0f844960f4",
+              "name": "result",
+              "value": "= {{ $json.score >= 60 ? \"Pass\" : \"Fail\" }}",
+              "type": "string"
+            }
+          ]
+        },
+        "includeOtherFields": "={{ false }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.5,
+      "position": [
+        448,
+        0
+      ],
+      "id": "67ad9dec-339a-4a59-a81b-2c5779c3e77b",
+      "name": "Edit Fields"
+    }
+  ],
+  "connections": {
+    "When clicking ‘Execute workflow’": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Edit Fields",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {},
+  "active": false
+}
