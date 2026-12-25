@@ -1,0 +1,434 @@
+{
+  "name": "Store Order Management System",
+  "nodes": [
+    {
+      "id": "948b7c5d-28d9-4257-9fdc-207733c6e2d8",
+      "name": "Store Order Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        96
+      ],
+      "parameters": {
+        "formTitle": "Laptop Store — Place an Order",
+        "formDescription": "Fill in your details to order a laptop from our store.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Name",
+              "fieldName": "Name",
+              "fieldType": "text",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldName": "Email",
+              "fieldType": "email",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Product",
+              "fieldName": "Product",
+              "fieldType": "text",
+              "placeholder": "e.g. Dell XPS 15",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Quantity",
+              "fieldName": "Quantity",
+              "fieldType": "number",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {
+          "path": "store-order",
+          "buttonLabel": "Submit Order"
+        }
+      }
+    },
+    {
+      "id": "340177ff-668b-4668-b6b2-e6e4b4bfce0a",
+      "name": "Read Inventory",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        96
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "<YOUR_SPREADSHEET_ID>",
+          "mode": "list",
+          "cachedResultName": "Store Inventory"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        }
+      }
+    },
+    {
+      "id": "be123967-7d85-4c89-bfa9-fbc556806575",
+      "name": "Process Order",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        448,
+        96
+      ],
+      "parameters": {
+        "language": "javaScript",
+        "jsCode": "const form = $('Store Order Form').first().json;\nconst productName = (form.Product || '').toString().trim();\nconst quantity = parseInt(form.Quantity, 10) || 0;\nconst rows = $input.all().map(i => i.json);\nconst match = rows.find(r => (r['Product'] || '').toString().trim().toLowerCase() === productName.toLowerCase());\n\nif (!match) {\n  return [{ json: { found: false, sufficient: false, customerName: form.Name, email: form.Email, product: productName, quantity, reason: 'Product not found in inventory' } }];\n}\n\nconst currentStock = parseInt(match['Stock Quantity'], 10) || 0;\nconst unitPrice = parseFloat((match['Price'] || '0').toString().replace(/[^0-9.]/g, '')) || 0;\nconst threshold = parseInt(match['Low Stock Threshold'], 10) || 0;\nconst sufficient = quantity > 0 && currentStock >= quantity;\nconst newStock = sufficient ? currentStock - quantity : currentStock;\nconst totalPrice = unitPrice * quantity;\nconst invoiceNumber = 'INV-' + $now.toFormat('yyyyMMdd') + '-' + Math.floor(1000 + Math.random() * 9000);\nconst orderDate = $now.toFormat('yyyy-MM-dd');\nconst lowStock = sufficient && newStock <= threshold;\n\nconst html = \"<!DOCTYPE html><html><head><meta charset='utf-8'><style>\"\n+ \"body{font-family:Arial,sans-serif;color:#333;padding:40px;}\"\n+ \".header{border-bottom:3px solid #2c3e50;padding-bottom:10px;margin-bottom:20px;}\"\n+ \"h1{color:#2c3e50;margin:0;}\"\n+ \"table{width:100%;border-collapse:collapse;margin-top:20px;}\"\n+ \"th,td{border:1px solid #ddd;padding:10px;text-align:left;}\"\n+ \"th{background:#2c3e50;color:#fff;}\"\n+ \".total{font-weight:bold;font-size:18px;margin-top:20px;}\"\n+ \"</style></head><body>\"\n+ \"<div class='header'><h1>INVOICE</h1><p>Invoice #: \" + invoiceNumber + \"<br>Date: \" + orderDate + \"</p></div>\"\n+ \"<p><strong>Bill To:</strong><br>\" + form.Name + \"<br>\" + form.Email + \"</p>\"\n+ \"<table><tr><th>Product</th><th>Quantity</th><th>Unit Price</th><th>Total</th></tr>\"\n+ \"<tr><td>\" + match['Product'] + \"</td><td>\" + quantity + \"</td><td>$\" + unitPrice.toFixed(2) + \"</td><td>$\" + totalPrice.toFixed(2) + \"</td></tr>\"\n+ \"</table>\"\n+ \"<p class='total'>Total Amount Due: $\" + totalPrice.toFixed(2) + \"</p>\"\n+ \"<p>Thank you for your order!</p></body></html>\";\n\nreturn [{ json: { found: true, sufficient, customerName: form.Name, email: form.Email, product: match['Product'], quantity, unitPrice, totalPrice, currentStock, newStock, threshold, lowStock, invoiceNumber, orderDate, invoiceHtml: html } }];"
+      }
+    },
+    {
+      "id": "0112d243-3f49-4786-8471-27813eefe144",
+      "name": "Enough Stock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        96
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "sufficient",
+              "leftValue": "={{ $('Process Order').item.json.sufficient }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "1bf32bbc-2ebb-455d-a46a-8b3556e2b5a0",
+      "name": "Reduce Stock",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        896,
+        0
+      ],
+      "parameters": {
+        "resource": "sheet",
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "<YOUR_SPREADSHEET_ID>",
+          "mode": "list",
+          "cachedResultName": "Store Inventory"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "matchingColumns": [
+            "Product"
+          ],
+          "value": {
+            "Product": "={{ $('Process Order').item.json.product }}",
+            "Stock Quantity": "={{ $('Process Order').item.json.newStock }}"
+          },
+          "schema": [
+            {
+              "id": "Product",
+              "displayName": "Product",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Stock Quantity",
+              "displayName": "Stock Quantity",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": false
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a7bc8407-bd35-4ef3-b444-2e448855ced4",
+      "name": "Generate Invoice PDF",
+      "type": "n8n-nodes-pdfco.PDFco Api",
+      "typeVersion": 1.1,
+      "position": [
+        1120,
+        0
+      ],
+      "parameters": {
+        "operation": "URL/HTML to PDF",
+        "convertType": "htmlToPDF",
+        "html": "={{ $('Process Order').item.json.invoiceHtml }}",
+        "advancedOptions": {
+          "name": "={{ $('Process Order').item.json.invoiceNumber }}.pdf"
+        },
+        "authentication": "apiKey"
+      }
+    },
+    {
+      "id": "49d0e967-fa40-4689-b0bd-93bdde53cdf0",
+      "name": "Download Invoice PDF",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.5,
+      "position": [
+        1344,
+        0
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "file",
+              "outputPropertyName": "data"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "2300ca95-2201-4627-9bee-b11512bf6f01",
+      "name": "Email Invoice to Customer",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1568,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Process Order').item.json.email }}",
+        "subject": "=Your invoice {{ $('Process Order').item.json.invoiceNumber }} — Laptop Store",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Process Order').item.json.customerName }},</p><p>Thank you for your order! Your invoice <strong>{{ $('Process Order').item.json.invoiceNumber }}</strong> for <strong>{{ $('Process Order').item.json.quantity }} × {{ $('Process Order').item.json.product }}</strong> (total <strong>${{ $('Process Order').item.json.totalPrice }}</strong>) is attached as a PDF.</p><p>— The Laptop Store Team</p>",
+        "options": {
+          "attachmentsUi": {
+            "attachmentsBinary": [
+              {
+                "property": "data"
+              }
+            ]
+          }
+        }
+      }
+    },
+    {
+      "id": "3c9cc70d-985d-4787-aded-7dde29d08d76",
+      "name": "Low Stock?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        1792,
+        0
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "lowstock",
+              "leftValue": "={{ $('Process Order').item.json.lowStock }}",
+              "rightValue": "",
+              "operator": {
+                "type": "boolean",
+                "operation": "true",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "b987dd7e-a9b7-47aa-9c5e-66c06795d44b",
+      "name": "Alert Purchasing Manager",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        2016,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "<YOUR_EMAIL>",
+        "subject": "=Low stock alert: {{ $('Process Order').item.json.product }}",
+        "emailType": "html",
+        "message": "=<p>Low stock warning.</p><p>Product <strong>{{ $('Process Order').item.json.product }}</strong> is now at <strong>{{ $('Process Order').item.json.newStock }}</strong> units, at or below its threshold of {{ $('Process Order').item.json.threshold }}.</p><p>Please reorder soon.</p>"
+      }
+    },
+    {
+      "id": "ba7f4d0f-528a-43e5-9378-6bb47b53c6fa",
+      "name": "Email Customer — Cannot Fulfill",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        896,
+        192
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "={{ $('Process Order').item.json.email }}",
+        "subject": "=Your order for {{ $('Process Order').item.json.product }} could not be fulfilled",
+        "emailType": "html",
+        "message": "=<p>Hi {{ $('Process Order').item.json.customerName }},</p><p>Unfortunately we are unable to fulfill your order for <strong>{{ $('Process Order').item.json.quantity }} × {{ $('Process Order').item.json.product }}</strong> because we do not have enough stock available right now.</p><p>We're sorry for the inconvenience. Please try a smaller quantity or check back soon.</p><p>— The Laptop Store Team</p>"
+      }
+    }
+  ],
+  "connections": {
+    "Store Order Form": {
+      "main": [
+        [
+          {
+            "node": "Read Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Inventory": {
+      "main": [
+        [
+          {
+            "node": "Process Order",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Process Order": {
+      "main": [
+        [
+          {
+            "node": "Enough Stock?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Enough Stock?": {
+      "main": [
+        [
+          {
+            "node": "Reduce Stock",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Email Customer — Cannot Fulfill",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reduce Stock": {
+      "main": [
+        [
+          {
+            "node": "Generate Invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Generate Invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Download Invoice PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download Invoice PDF": {
+      "main": [
+        [
+          {
+            "node": "Email Invoice to Customer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Email Invoice to Customer": {
+      "main": [
+        [
+          {
+            "node": "Low Stock?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Low Stock?": {
+      "main": [
+        [
+          {
+            "node": "Alert Purchasing Manager",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": null,
+  "active": false
+}
