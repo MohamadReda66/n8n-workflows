@@ -1,0 +1,59 @@
+{
+  "name": "Attendance Error Handler",
+  "nodes": [
+    {
+      "id": "35c06526-1b51-4c1d-a57d-432ef32ef7dd",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "3b0c3b88-732b-4b22-b71f-446fe0acfed0",
+      "name": "Notify Error",
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        224,
+        0
+      ],
+      "parameters": {
+        "resource": "message",
+        "operation": "send",
+        "sendTo": "<__PLACEHOLDER_VALUE__Alert email address__>",
+        "subject": "={{ \"Workflow Error: \" + ($json.workflow?.name || \"unknown\") }}",
+        "emailType": "text",
+        "message": "={{ \"Node: \" + ($json.error?.node?.name || \"unknown\") + \" Message: \" + ($json.error?.message || \"unknown\") + \" Time: \" + ($json.time || \"unknown\") + \" Mode: \" + ($json.mode || \"unknown\") }}"
+      }
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [
+        [
+          {
+            "node": "Notify Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "active": false
+}
