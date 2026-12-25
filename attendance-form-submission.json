@@ -1,0 +1,402 @@
+{
+  "name": "Attendance Form Submission",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Student Daily Attendance",
+        "formDescription": "Submit your attendance between 9:00 AM and 9:10 AM. Late submissions are not counted.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Student ID",
+              "fieldName": "Student ID",
+              "placeholder": "e.g. S001",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Student Name",
+              "fieldName": "Student Name",
+              "placeholder": "e.g. Jane Doe",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Attendance Mode",
+              "fieldType": "dropdown",
+              "fieldName": "Attendance Mode",
+              "fieldOptions": {
+                "values": [
+                  {
+                    "option": "Online"
+                  },
+                  {
+                    "option": "Offline"
+                  }
+                ]
+              },
+              "requiredField": true
+            }
+          ]
+        },
+        "responseMode": "lastNode",
+        "options": {
+          "buttonLabel": "Submit Attendance",
+          "path": "student-attendance"
+        }
+      },
+      "id": "d4511563-e16a-46c8-ab89-ce48dd49f416",
+      "name": "Attendance Form",
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.6,
+      "position": [
+        0,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "<YOUR_SPREADSHEET_ID>",
+          "mode": "list",
+          "cachedResultName": "Untitled spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1"
+        },
+        "options": {}
+      },
+      "id": "cb13902f-f18e-449d-b5a7-be405a16ac99",
+      "name": "Read Students Roster",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        224,
+        192
+      ],
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "<YOUR_SPREADSHEET_ID>",
+          "mode": "list",
+          "cachedResultName": "Untitled spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 320676042,
+          "mode": "list",
+          "cachedResultName": "Sheet2"
+        },
+        "options": {}
+      },
+      "id": "85338ffc-5a1d-4897-98b1-f42b06ba2ecb",
+      "name": "Read Today's Attendance",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        192
+      ],
+      "executeOnce": true,
+      "alwaysOutputData": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const now = DateTime.now().setZone('Africa/Cairo');\nconst form = $('Attendance Form').item.json;\n\nconst studentId = String(form['Student ID'] ?? '').trim();\nconst studentNameInput = String(form['Student Name'] ?? '').trim();\nconst mode = String(form['Attendance Mode'] ?? '').trim();\n\nconst date = now.toFormat('yyyy-MM-dd');\nconst timestamp = now.toISO();\nconst submittedAt = now.toFormat('HH:mm');\n\n// Attendance window: 09:00 to 09:10 inclusive\nconst minutesOfDay = now.hour * 60 + now.minute;\nconst withinWindow = minutesOfDay >= (9 * 60) && minutesOfDay <= (9 * 60 + 10);\n\n// Roster lookup (ignore empty rows produced by alwaysOutputData)\nconst students = $('Read Students Roster').all()\n  .map(i => i.json)\n  .filter(r => r && String(r['Student ID'] ?? '').trim() !== '');\nconst student = students.find(s => String(s['Student ID']).trim() === studentId);\n\n// Duplicate check for today\nconst todays = $(\"Read Today's Attendance\").all()\n  .map(i => i.json)\n  .filter(r => r && String(r['Student ID'] ?? '').trim() !== '');\nconst duplicate = todays.some(r =>\n  String(r['Student ID']).trim() === studentId && String(r['Date']).trim() === date\n);\n\nlet decision = 'valid';\nlet message = '';\n\nif (!studentId) {\n  decision = 'missing_id';\n  message = 'Student ID is required. Your attendance was not recorded.';\n} else if (!withinWindow) {\n  decision = 'late';\n  message = 'Attendance window is 9:00-9:10 AM. You submitted at ' + submittedAt + ', so it was not counted.';\n} else if (!student) {\n  decision = 'unknown';\n  message = 'Student ID \"' + studentId + '\" was not found in the roster. Please contact staff.';\n} else if (String(student['Status'] ?? '').trim().toLowerCase() !== 'active') {\n  decision = 'inactive';\n  message = 'Student \"' + studentId + '\" is not Active and cannot submit attendance.';\n} else if (duplicate) {\n  decision = 'duplicate';\n  message = 'Attendance was already recorded today for student \"' + studentId + '\".';\n}\n\nconst studentName = student ? String(student['Name'] ?? '').trim() || studentNameInput : studentNameInput;\n\nreturn [{\n  json: {\n    decision,\n    message,\n    date,\n    timestamp,\n    submittedAt,\n    studentId,\n    studentName,\n    mode,\n    status: 'Present',\n    withinWindow,\n  },\n}];"
+      },
+      "id": "49293649-21e1-45ab-af60-5115cda5f1c6",
+      "name": "Validate & Decide",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        672,
+        192
+      ],
+      "executeOnce": true
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "combinator": "and",
+          "conditions": [
+            {
+              "id": "valid",
+              "leftValue": "={{ $json.decision }}",
+              "rightValue": "valid",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "03404fe0-9ae5-44f6-8aec-dc86089b0051",
+      "name": "Valid Attendance?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        896,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "<YOUR_SPREADSHEET_ID>",
+          "mode": "list",
+          "cachedResultName": "Untitled spreadsheet"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 2005743823,
+          "mode": "list",
+          "cachedResultName": "Sheet3"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Date": "={{ $json.date }}",
+            "Student ID": "={{ $json.studentId }}",
+            "Name": "={{ $json.studentName }}",
+            "Mode": "={{ $json.mode }}",
+            "Timestamp": "={{ $json.timestamp }}",
+            "Status": "={{ $json.status }}"
+          },
+          "schema": [
+            {
+              "id": "Date",
+              "displayName": "Date",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Student ID",
+              "displayName": "Student ID",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Name",
+              "displayName": "Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Mode",
+              "displayName": "Mode",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Timestamp",
+              "displayName": "Timestamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": false
+            }
+          ]
+        },
+        "options": {},
+        "parameters": {
+          "sheetName": {
+            "value": 320676042,
+            "cachedResultName": "Sheet2",
+            "cachedResultUrl": "https://docs.google.com/spreadsheets/d/<YOUR_SPREADSHEET_ID>/edit"
+          }
+        }
+      },
+      "id": "c0db83bf-5da2-4deb-aae0-709e89bad6cb",
+      "name": "Save Attendance Record",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        1120,
+        96
+      ],
+      "onError": "continueErrorOutput"
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Attendance Recorded",
+        "completionMessage": "={{ $json.studentName }}, your attendance for {{ $json.date }} was recorded as Present ({{ $json.mode }}).",
+        "options": {}
+      },
+      "id": "776046ed-a69a-4a50-9559-8afd596cb5ca",
+      "name": "Attendance Recorded",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1344,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Could Not Save Attendance",
+        "completionMessage": "A system error occurred while saving your attendance to Google Sheets. Please contact staff so it can be recorded manually.",
+        "options": {}
+      },
+      "id": "f3a24737-2b43-47e8-b62f-65fa42ea5043",
+      "name": "Save Error",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1344,
+        192
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "completion",
+        "completionTitle": "Attendance Not Recorded",
+        "completionMessage": "={{ $json.message }}",
+        "options": {}
+      },
+      "id": "09154cd3-aa60-477c-a9c3-3566505178e7",
+      "name": "Attendance Not Recorded",
+      "type": "n8n-nodes-base.form",
+      "typeVersion": 2.5,
+      "position": [
+        1120,
+        288
+      ]
+    }
+  ],
+  "connections": {
+    "Attendance Form": {
+      "main": [
+        [
+          {
+            "node": "Read Students Roster",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Students Roster": {
+      "main": [
+        [
+          {
+            "node": "Read Today's Attendance",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Read Today's Attendance": {
+      "main": [
+        [
+          {
+            "node": "Validate & Decide",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validate & Decide": {
+      "main": [
+        [
+          {
+            "node": "Valid Attendance?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Valid Attendance?": {
+      "main": [
+        [
+          {
+            "node": "Save Attendance Record",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Attendance Not Recorded",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Save Attendance Record": {
+      "main": [
+        [
+          {
+            "node": "Attendance Recorded",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Save Error",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "timeSavedMode": "fixed",
+    "callerPolicy": "workflowsFromSameOwner",
+    "availableInMCP": true
+  },
+  "staticData": null,
+  "pinData": {},
+  "triggerCount": 0,
+  "meta": {
+    "aiBuilderAssisted": true,
+    "builderVariant": "mcp"
+  },
+  "active": false
+}
